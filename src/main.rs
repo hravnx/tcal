@@ -47,6 +47,9 @@ fn print_calendar(year: i32, month: u32) {
     let title = format!("{} {}", month_name(month), year);
     let color = supports_color();
 
+    let today = Local::now().date_naive();
+    let today = (today.year() == year && today.month() == month).then(|| today.day());
+
     println!("{:^20}", title);
     println!("{WEEKDAYS}");
 
@@ -57,7 +60,7 @@ fn print_calendar(year: i32, month: u32) {
 
     for day in 1..=days_in_month(year, month) {
         let weekday = (leading_spaces + day - 1) % 7;
-        print_day(day, weekday, color);
+        print_day(day, weekday, color, today == Some(day));
 
         if weekday == 6 {
             println!();
@@ -72,12 +75,24 @@ fn print_calendar(year: i32, month: u32) {
     }
 }
 
-fn print_day(day: u32, weekday: u32, color: bool) {
+fn print_day(day: u32, weekday: u32, color: bool, is_today: bool) {
     let day_text = format!("{day:>2}");
     let is_weekend = weekday >= 5;
 
-    if color && is_weekend {
-        print!("\x1b[38;5;208m{day_text}\x1b[0m");
+    if color {
+        let mut codes = String::new();
+        if is_weekend {
+            codes.push_str("38;5;208;");
+        }
+        if is_today {
+            codes.push_str("4;");
+        }
+        if codes.is_empty() {
+            print!("{day_text}");
+        } else {
+            codes.pop();
+            print!("\x1b[{codes}m{day_text}\x1b[0m");
+        }
     } else {
         print!("{day_text}");
     }
