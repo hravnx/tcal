@@ -50,6 +50,8 @@ fn print_calendar(year: i32, month: u32) {
     let today = Local::now().date_naive();
     let today = (today.year() == year && today.month() == month).then(|| today.day());
 
+    let holidays = danish_holidays(year);
+
     println!("{:^20}", title);
     println!("{WEEKDAYS}");
 
@@ -60,7 +62,8 @@ fn print_calendar(year: i32, month: u32) {
 
     for day in 1..=days_in_month(year, month) {
         let weekday = (leading_spaces + day - 1) % 7;
-        print_day(day, weekday, color, today == Some(day));
+        let date = NaiveDate::from_ymd_opt(year, month, day).expect("valid day");
+        print_day(day, weekday, color, today == Some(day), holidays.contains(&date));
 
         if weekday == 6 {
             println!();
@@ -75,13 +78,15 @@ fn print_calendar(year: i32, month: u32) {
     }
 }
 
-fn print_day(day: u32, weekday: u32, color: bool, is_today: bool) {
+fn print_day(day: u32, weekday: u32, color: bool, is_today: bool, is_holiday: bool) {
     let day_text = format!("{day:>2}");
     let is_weekend = weekday >= 5;
 
     if color {
         let mut codes = String::new();
-        if is_weekend {
+        if is_holiday {
+            codes.push_str("38;5;196;");
+        } else if is_weekend {
             codes.push_str("38;5;208;");
         }
         if is_today {
@@ -96,6 +101,52 @@ fn print_day(day: u32, weekday: u32, color: bool, is_today: bool) {
     } else {
         print!("{day_text}");
     }
+}
+
+/// Danish public holidays (helligdage) for the given year.
+fn danish_holidays(year: i32) -> Vec<NaiveDate> {
+    let date = |month, day| NaiveDate::from_ymd_opt(year, month, day).expect("valid holiday");
+    let easter = easter_sunday(year);
+    let from_easter = |offset| easter + chrono::Duration::days(offset);
+
+    let mut days = vec![
+        date(1, 1),           // Nytårsdag
+        from_easter(-3),      // Skærtorsdag
+        from_easter(-2),      // Langfredag
+        easter,               // Påskedag
+        from_easter(1),       // 2. påskedag
+        from_easter(39),      // Kristi himmelfartsdag
+        from_easter(49),      // Pinsedag
+        from_easter(50),      // 2. pinsedag
+        date(12, 25),         // Juledag
+        date(12, 26),         // 2. juledag
+    ];
+
+    // Store bededag was abolished as a public holiday from 2024.
+    if year <= 2023 {
+        days.push(from_easter(26));
+    }
+
+    days
+}
+
+/// Easter Sunday via the anonymous Gregorian computus.
+fn easter_sunday(year: i32) -> NaiveDate {
+    let a = year % 19;
+    let b = year / 100;
+    let c = year % 100;
+    let d = b / 4;
+    let e = b % 4;
+    let f = (b + 8) / 25;
+    let g = (b - f + 1) / 3;
+    let h = (19 * a + b - d - g + 15) % 30;
+    let i = c / 4;
+    let k = c % 4;
+    let l = (32 + 2 * e + 2 * i - h - k) % 7;
+    let m = (a + 11 * h + 22 * l) / 451;
+    let month = (h + l - 7 * m + 114) / 31;
+    let day = ((h + l - 7 * m + 114) % 31) + 1;
+    NaiveDate::from_ymd_opt(year, month as u32, day as u32).expect("valid easter date")
 }
 
 fn supports_color() -> bool {
@@ -155,5 +206,20 @@ mod tests {
     fn calculates_leap_year_february() {
         assert_eq!(days_in_month(2024, 2), 29);
         assert_eq!(days_in_month(2025, 2), 28);
+    }
+
+    #[test]
+    fn calculates_easter_sunday() {
+        assert_eq!(easter_sunday(2026), NaiveDate::from_ymd_opt(2026, 4, 5).unwrap());
+        assert_eq!(easter_sunday(2024), NaiveDate::from_ymd_opt(2024, 3, 31).unwrap());
+    }
+
+    #[test]
+    fn store_bededag_dropped_from_2024() {
+        let bededag_2023 = easter_sunday(2023) + chrono::Duration::days(26);
+        assert!(danish_holidays(2023).contains(&bededag_2023));
+
+        let bededag_2024 = easter_sunday(2024) + chrono::Duration::days(26);
+        assert!(!danish_holidays(2024).contains(&bededag_2024));
     }
 }
