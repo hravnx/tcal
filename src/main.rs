@@ -1,30 +1,26 @@
 use chrono::{Datelike, Local, NaiveDate};
-use std::{env, io::IsTerminal, process};
+use clap::Parser;
+use std::{env, io::IsTerminal};
 
 const WEEKDAYS: &str = "Mo Tu We Th Fr Sa Su";
 
-fn main() {
-    let (year, month) = match parse_args(env::args().skip(1).collect()) {
-        Ok(date) => date,
-        Err(message) => {
-            eprintln!("{message}");
-            eprintln!("Usage: tcal [YYYY-MM]");
-            process::exit(1);
-        }
-    };
-
-    print_calendar(year, month);
+/// Print a monthly calendar.
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {
+    /// Month to display, in YYYY-MM format (defaults to the current month)
+    #[arg(value_name = "YYYY-MM", value_parser = parse_year_month)]
+    year_month: Option<(i32, u32)>,
 }
 
-fn parse_args(args: Vec<String>) -> Result<(i32, u32), String> {
-    match args.as_slice() {
-        [] => {
-            let today = Local::now().date_naive();
-            Ok((today.year(), today.month()))
-        }
-        [year_month] => parse_year_month(year_month),
-        _ => Err("too many arguments".to_string()),
-    }
+fn main() {
+    let cli = Cli::parse();
+    let (year, month) = cli.year_month.unwrap_or_else(|| {
+        let today = Local::now().date_naive();
+        (today.year(), today.month())
+    });
+
+    print_calendar(year, month);
 }
 
 fn parse_year_month(input: &str) -> Result<(i32, u32), String> {
