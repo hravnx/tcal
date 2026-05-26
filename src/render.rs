@@ -4,11 +4,18 @@ use std::io::{self, Write};
 
 const WEEKDAYS: &str = "Mo Tu We Th Fr Sa Su";
 
+/// Renders a [`Month`] into some output format (terminal text, and later
+/// HTML/JSON). Implementations write to a generic sink so the same model can
+/// drive any target.
 pub trait MonthRenderer {
+    /// Writes the rendered representation of `month` to `out`.
     fn render(&self, month: &Month, out: &mut dyn Write) -> io::Result<()>;
 }
 
+/// Renders a month as a calendar grid for the terminal.
 pub struct TerminalRenderer {
+    /// Whether to emit ANSI color/style escape codes. When `false`, output is
+    /// plain text.
     pub color: bool,
 }
 

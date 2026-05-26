@@ -1,24 +1,39 @@
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 
+/// A single day in a rendered month, carrying the semantic facts a renderer
+/// needs while leaving styling decisions to the renderer.
 pub struct Day {
+    /// The calendar date this day represents.
     pub date: NaiveDate,
+    /// Whether this date is the current day (as supplied to [`Month::build`]).
     pub is_today: bool,
+    /// The Danish public-holiday name for this date, if any.
     pub holiday: Option<&'static str>,
 }
 
 impl Day {
+    /// Returns `true` if the day falls on a Saturday or Sunday.
     pub fn is_weekend(&self) -> bool {
         matches!(self.date.weekday(), Weekday::Sat | Weekday::Sun)
     }
 }
 
+/// A month modeled as an ordered list of [`Day`]s, ready to hand to a renderer.
 pub struct Month {
+    /// The calendar year (e.g. `2026`).
     pub year: i32,
+    /// The month of the year, `1..=12`.
     pub month: u32,
+    /// Every day of the month, in ascending order.
     pub days: Vec<Day>,
 }
 
 impl Month {
+    /// Builds the model for the given year and month.
+    ///
+    /// `today` is injected rather than read from the clock so the model is
+    /// deterministic and testable; pass `Some(date)` to flag the current day
+    /// (only dates within this month are marked), or `None` for none.
     pub fn build(year: i32, month: u32, today: Option<NaiveDate>) -> Month {
         let holidays = danish_holidays(year);
 
@@ -40,6 +55,7 @@ impl Month {
         Month { year, month, days }
     }
 
+    /// Returns the display title, e.g. `"April 2026"`.
     pub fn title(&self) -> String {
         format!("{} {}", month_name(self.month), self.year)
     }
@@ -73,6 +89,8 @@ fn danish_holidays(year: i32) -> Vec<(NaiveDate, &'static str)> {
 }
 
 /// Easter Sunday via the anonymous Gregorian computus.
+///
+/// See [Wikipedia](https://en.wikipedia.org/wiki/Easter#Anonymous_Gregorian_computus).
 fn easter_sunday(year: i32) -> NaiveDate {
     let a = year % 19;
     let b = year / 100;
@@ -136,17 +154,31 @@ mod tests {
 
     #[test]
     fn calculates_easter_sunday() {
-        assert_eq!(easter_sunday(2026), NaiveDate::from_ymd_opt(2026, 4, 5).unwrap());
-        assert_eq!(easter_sunday(2024), NaiveDate::from_ymd_opt(2024, 3, 31).unwrap());
+        assert_eq!(
+            easter_sunday(2026),
+            NaiveDate::from_ymd_opt(2026, 4, 5).unwrap()
+        );
+        assert_eq!(
+            easter_sunday(2024),
+            NaiveDate::from_ymd_opt(2024, 3, 31).unwrap()
+        );
     }
 
     #[test]
     fn store_bededag_dropped_from_2024() {
         let bededag_2023 = easter_sunday(2023) + Duration::days(26);
-        assert!(danish_holidays(2023).iter().any(|(d, _)| *d == bededag_2023));
+        assert!(
+            danish_holidays(2023)
+                .iter()
+                .any(|(d, _)| *d == bededag_2023)
+        );
 
         let bededag_2024 = easter_sunday(2024) + Duration::days(26);
-        assert!(!danish_holidays(2024).iter().any(|(d, _)| *d == bededag_2024));
+        assert!(
+            !danish_holidays(2024)
+                .iter()
+                .any(|(d, _)| *d == bededag_2024)
+        );
     }
 
     #[test]
@@ -189,7 +221,14 @@ mod tests {
     #[test]
     fn derives_weekend() {
         let month = Month::build(2026, 5, None);
-        let weekend = |day: u32| month.days.iter().find(|d| d.date.day() == day).unwrap().is_weekend();
+        let weekend = |day: u32| {
+            month
+                .days
+                .iter()
+                .find(|d| d.date.day() == day)
+                .unwrap()
+                .is_weekend()
+        };
         assert!(weekend(2)); // Saturday
         assert!(weekend(3)); // Sunday
         assert!(!weekend(4)); // Monday
